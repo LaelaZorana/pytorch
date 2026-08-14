@@ -84,10 +84,10 @@ def vt_identity_compare(
     from .dicts import ConstDictVariable
     from .lists import ListVariable
     from .misc import TracebackVariable
-    from .sets import SetVariable
+    from .sets import BaseSetVariable
 
     if isinstance(
-        left, (ConstDictVariable, ListVariable, SetVariable, TracebackVariable)
+        left, (ConstDictVariable, ListVariable, BaseSetVariable, TracebackVariable)
     ):
         return ConstantVariable.create(False)
 
