@@ -60,6 +60,23 @@ dereference(char* C10_RESTRICT data[], const int64_t* strides, int64_t i) {
 
 template <typename traits, std::size_t... INDEX>
 typename traits::ArgsTuple
+dereference_contiguous_impl(char* C10_RESTRICT data[], int64_t i,
+                            std::index_sequence<INDEX...> /*unused*/) {
+  return std::make_tuple(
+      c10::load<typename traits::template arg<INDEX>::type>(
+          data[INDEX] +
+          i * sizeof(typename traits::template arg<INDEX>::type))...);
+}
+
+template <typename traits>
+typename traits::ArgsTuple
+dereference_contiguous(char* C10_RESTRICT data[], int64_t i) {
+  using Indices = std::make_index_sequence<traits::arity>;
+  return dereference_contiguous_impl<traits>(data, i, Indices{});
+}
+
+template <typename traits, std::size_t... INDEX>
+typename traits::ArgsTuple
 dereference_vec_impl(char* C10_RESTRICT data[],
                      const typename traits::result_type& opt_scalar,
                      size_t S,
@@ -86,6 +103,13 @@ inline void
 execute_op(char* C10_RESTRICT data[], const int64_t* strides, int64_t i, int64_t n, func_t&& op) {
   using traits = function_traits<func_t>;
   using result_type = typename traits::result_type;
+  if (is_contiguous<traits>(strides)) {
+    for (; i < n; i++) {
+      result_type* out_ptr = (result_type*)(data[0] + i * sizeof(result_type));
+      *out_ptr = std::apply(op, dereference_contiguous<traits>(&data[1], i));
+    }
+    return;
+  }
   for (; i < n; i++) {
     result_type* out_ptr = (result_type*)(data[0] + i * strides[0]);
     *out_ptr = std::apply(op, dereference<traits>(
